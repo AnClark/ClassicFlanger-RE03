@@ -3,7 +3,7 @@
 // ── Factory presets ────────────────────────────────────────────────────────
 // Physical values: Delay(ms), Rate(Hz), Depth(%), Feedback(%), Mix(%),
 // Level(dB), Spread(0/1 switch), Sync(0/1 switch)
-extern constexpr Preset kFactoryPresets[] = {
+extern const Preset kFactoryPresets[] = {
     // name             Delay  Rate   Depth  Fdbk   Mix   Level  Spread Sync
     {"Elec. Guitar",   { 1.6f,  1.2f,  50.0f,  50.0f, 50.0f,  0.0f, 0.0f, 0.0f }},
     {"Subtle Flange",  { 5.0f,  0.5f,  25.0f,  30.0f, 35.0f,  0.0f, 0.0f, 0.0f }},
@@ -34,4 +34,4 @@ extern constexpr Preset kFactoryPresets[] = {
     {"Spacy Cymbal",        { 0.398107f, 0.245064f, 100.0f, 0.0f, 50.0f, 0.0f, 1.0f, 1.0f }},
     {"Bucket on Head",      { 1.584893f, 0.707107f, 0.0f, 90.0f, 100.0f, 0.0f, 1.0f, 0.0f }},
 };
-extern constexpr int kFactoryPresetsCount = (int)(sizeof(kFactoryPresets) / sizeof(kFactoryPresets[0]));
+extern const int kFactoryPresetsCount = (int)(sizeof(kFactoryPresets) / sizeof(kFactoryPresets[0]));
