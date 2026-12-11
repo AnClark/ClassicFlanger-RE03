@@ -21,13 +21,13 @@ Years later, in 2026, I (AnClark Liu) decided to reverse engineer the Classic Fl
 The original binary was disassembled and its DSP reconstructed from the actual instructions and data constants:
 
 - **2x oversampled input stage**: input + feedback + dither runs through a 2nd-order Butterworth low-pass (bilinear transform, ~10 kHz at 44.1 kHz) twice per sample, writing into a 65,536-entry circular delay buffer per channel.
-- **Feedback path**: the wet tap is filtered by a dedicated 2-pole resonator before the bipolar feedback gain `1.45 * 2 * (Feedback - 0.5)` is applied. The original contains no clipping or limiting of any kind.
-- **LFO**: a 32-bit phase accumulator generating a triangle (`|(int32)(phase - 2^31)| / 2^31 - 0.5`), scaled by the original's 2.05 factor.
-- **Dither noise**: the original's LCG noise generator (`state = state * 0x8088405 + 1`, scaled by 2^-32) is added to both channels.
+- **Feedback path**: the wet tap is filtered by a dedicated 2-pole resonator before the bipolar feedback gain `0.95 * 2 * (Feedback - 0.5)` is applied. The original contains no clipping or limiting of any kind.
+- **LFO**: a 32-bit phase accumulator generating a triangle (`|(int32)(phase - 2^31)| / 2^31 - 0.5`), scaled by the original's 1.05 factor, with a soft-clip of the triangle tips (threshold 0.45, factor 2.2) that keeps the tap position inside the delay line.
+- **Dither noise**: the original's LCG noise generator (`state = state * 0x8088405 + 1`, scaled by 2^-32 and 6e-8) is added to both channels.
 - **Tempo sync**: when Sync is on, the LFO rate is bucketed from `round(384 / BPM)` into power-of-two note divisions, and the phase is re-aligned to the host transport position.
-- **Wet/dry and level**: the original gain curves `47.622606821351596^n * 0.125596` with `n = (dB + 24) / 30`.
+- **Wet/dry and level**: the original gain curves `31.622606821351592^n * 0.063096` with `n = (dB + 24) / 30`.
 
-Every constant (filter coefficients, gain curves, delay/rate mappings, LCG multiplier) is the exact value recovered from the binary. There are two intentional deviations: (1) the tap interpolation fraction uses a signed conversion, because the original zero-extends a 16-bit field there and produces huge spikes when the tap position goes negative; (2) a `tanh()` soft limiter bounds the feedback signal, because the original has no limiter at all and its loop gain exceeds 1 above ~|69%| Feedback, running away exponentially into a howling "wah-wah" scream (the limiter has unity slope at 0, so small-signal behaviour is unchanged). Everything else is identical up to unavoidable x87-vs-SSE ULP-level rounding differences.
+Every constant (filter coefficients, gain curves, delay/rate mappings, LCG multiplier) is the exact value recovered from the binary. There is one intentional deviation: the tap interpolation fraction uses a signed conversion instead of the original's 16-bit zero-extension. With the original's constants the LFO tip soft-clip keeps the tap position strictly non-negative, so both forms are identical for every reachable state - the signed form is kept purely as a safety net. Everything else is identical up to unavoidable x87-vs-SSE ULP-level rounding differences.
 
 An offline validation test (`dsp_validation_test.cpp`) checks the implementation against independently derived expectations from the reverse engineering.
 

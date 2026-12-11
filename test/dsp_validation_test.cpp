@@ -49,8 +49,8 @@ int main()
     st.reset();
     st.recalcCoefficients(44100.0);
 
-    // delayScale = 0.0178125 * 44100 / 32768  (original 0x800f4)
-    checkNear(st.delayScale, 0.0178125 * 44100.0 / 32768.0, 1e-7, "delayScale @44.1k");
+    // delayScale = 0.01 * 44100 / 32768  (original 0x800f4)
+    checkNear(st.delayScale, 0.01 * 44100.0 / 32768.0, 1e-9, "delayScale @44.1k");
 
     // Input LPF DC gain: (n0 + n1 + n0) / (1 - a1 - a2) must be ~1
     {
@@ -98,21 +98,21 @@ int main()
         p[pParamRate]  = 0.05f;   // range minimum -> original n = 0
         p[pParamDepth] = 50.0f;   // -> n = 0.5
         p[pParamMix]   = 50.0f;   // -> n = 0.5
-        p[pParamLevel] = -24.0f;  // range minimum -> n = 0 (K = 0.125596)
+        p[pParamLevel] = -24.0f;  // range minimum -> n = 0 (K = 0.063096)
 
         TempoInfo noTempo;
         st.updateBlock(p, 44100.0, noTempo);
 
-        // baseDelay = round(65535 * 0.0178125 * 0x800f4) = 28 @ Delay=0.1 ms, sr=44100
-        check(st.baseDelay == 28, "baseDelay(Delay=0.1ms, sr=44100) == 28");
-        checkNear(st.delayLen, 28.0 * 0.5, 1e-6, "delayLen = baseDelay * Depth");
+        // baseDelay = round(65535 * 0.01 * 0x800f4) = 9 @ Delay=0.1 ms (= 2x samples)
+        check(st.baseDelay == 9, "baseDelay(Delay=0.1ms, sr=44100) == 9");
+        checkNear(st.delayLen, 9.0 * 0.5, 1e-6, "delayLen = baseDelay * Depth");
 
-        // phaseInc = round(2^32 * 0.08125 / 44100) = 7913
-        check(st.phaseInc == 7913, "phaseInc(Rate=0.05Hz, sr=44100) == 7913");
+        // phaseInc = round(2^32 * 0.05 / 44100) = 4870
+        check(st.phaseInc == 4870, "phaseInc(Rate=0.05Hz, sr=44100) == 4870");
 
-        // Wet/dry: K = 47.622606821351596^0 * 0.125596 = 0.125596
-        checkNear(st.wet, 0.125596 * 0.5, 1e-5, "wet @ Level=-24dB, Mix=50%");
-        checkNear(st.dry, 0.125596 * 0.5, 1e-5, "dry @ Level=-24dB, Mix=50%");
+        // Wet/dry: K = 31.6226...^0 * 0.063096 = 0.063096
+        checkNear(st.wet, 0.063096 * 0.5, 1e-6, "wet @ Level=-24dB, Mix=50%");
+        checkNear(st.dry, 0.063096 * 0.5, 1e-6, "dry @ Level=-24dB, Mix=50%");
 
         // Sync off must not touch the phase even with tempo present
         TempoInfo t;
@@ -121,14 +121,14 @@ int main()
         st.updateBlock(p, 44100.0, t);
         check(st.phase == 0x12345678u, "sync off leaves phase untouched");
 
-        // Sync on: physical Rate that maps to normalized 0.5 (mid of 0.05..200 scale):
-        // Hz = 0.05 * sqrt(200) = 0.70710678 -> n = 0.5 -> round(8*0.5) = 4
-        // -> 4^4 = 256; idx = round(384/120) = 3 -> shift 1 -> f0 = 512
-        // local1 = 512 * 120 / 7680 = 8 Hz -> phaseInc = round(2^32 * 8 / 44100)
+        // Sync on: physical Rate mapping to normalized 0.5 (mid of 0.05..200):
+        // Hz = 0.05 * sqrt(200) -> n = 0.5 -> round(8*0.5) = 4 -> 2^4 = 16
+        // idx = round(384/120) = 3 -> shift 1 -> f0 = 32
+        // local1 = 32 * 120 / 7680 = 0.5 Hz -> phaseInc = round(2^32 * 0.5 / 44100)
         p[pParamSync] = 1.0f;
         p[pParamRate] = 0.05f * (float)std::sqrt(200.0);
         st.updateBlock(p, 44100.0, t);
-        check(st.phaseInc == 779132, "sync phaseInc @120bpm, Rate mid == 779132");
+        check(st.phaseInc == 48696, "sync phaseInc @120bpm, Rate mid == 48696");
         p[pParamSync] = 0.0f;
     }
 
@@ -191,7 +191,7 @@ int main()
         for (int i = 0; i < NUM_PARAMS; ++i)
             p[i] = paramInfo[i].defaultVal;   // physical defaults
         p[pParamMix]  = 0.0f;    // physical 0 %  -> wet = 0
-        p[pParamLevel] = -24.0f; // physical min  -> K = 0.125596
+        p[pParamLevel] = -24.0f; // physical min  -> K = 0.063096
         TempoInfo ti;
         s.updateBlock(p, 44100.0, ti);
 
@@ -200,10 +200,10 @@ int main()
             const float in = (float)std::sin(2.0 * M_PI * 330.0 * i / 44100.0);
             float ol, orr;
             s.processSample(in, in, ol, orr);
-            if (std::fabs(ol - in * 0.125596f) > 1e-6f)
+            if (std::fabs(ol - in * 0.063096f) > 1e-6f)
                 ok = false;
         }
-        check(ok, "Mix=0: output == input * dry (0.125596)");
+        check(ok, "Mix=0: output == input * dry (0.063096)");
     }
 
     // ── 6. LCG noise determinism ──────────────────────────────────────────
@@ -232,17 +232,18 @@ int main()
             st.updateBlock(p, 44100.0, nt);
 
             // Expected from the original formulas with n = 1:
-            //   baseDelay = round(65535 * 0.0178125*164 * (0.0178125*44100/32768))
+            //   baseDelay = round(65535 * 0.01*100^1 * (0.01*44100/32768)) = 882
+            //             = 2 * (10 ms at 44.1 kHz in samples)
             const double expectBd = (double)(int64_t)std::llround(
-                65535.0 * 0.0178125 * 164.0 * (0.0178125 * 44100.0 / 32768.0));
+                65535.0 * 0.01 * 100.0 * (0.01 * 44100.0 / 32768.0));
             check(std::fabs((double)st.baseDelay - expectBd) <= 1.0,
-                  "Delay=10ms equals original 164^1 mapping (baseDelay)");
+                  "Delay=10ms equals original 100^1 mapping (baseDelay=882)");
 
-            //   phaseInc = round(2^32 * 0.08125*328 / 44100)
+            //   phaseInc = round(2^32 * 0.05*200^1 / 44100) = 973914
             const double expectInc = (double)(int64_t)std::llround(
-                4294967296.0 * 0.08125 * 328.0 / 44100.0);
+                4294967296.0 * 0.05 * 200.0 / 44100.0);
             check(std::fabs((double)st.phaseInc - expectInc) <= 2.0,
-                  "Rate=10Hz equals original 328^1 mapping (phaseInc)");
+                  "Rate=10Hz equals original 200^1 mapping (phaseInc=973914)");
             std::printf("     baseDelay=%u (expect %g), phaseInc=%d (expect %g)\n",
                         (unsigned)st.baseDelay, expectBd, st.phaseInc, expectInc);
         }
@@ -260,22 +261,22 @@ int main()
 
             // original n = 0.5 at both midpoints:
             const double expectBdMid = (double)(int64_t)std::llround(
-                65535.0 * 0.0178125 * std::sqrt(164.0) * (0.0178125 * 44100.0 / 32768.0));
+                65535.0 * 0.01 * std::sqrt(100.0) * (0.01 * 44100.0 / 32768.0));
             check(std::fabs((double)st.baseDelay - expectBdMid) <= 1.0,
-                  "Delay=1ms equals original 164^0.5 mapping");
+                  "Delay=1ms equals original 100^0.5 mapping (88 entries)");
 
             const double expectIncMid = (double)(int64_t)std::llround(
-                4294967296.0 * 0.08125 * std::sqrt(328.0) / 44100.0);
+                4294967296.0 * 0.05 * std::sqrt(200.0) / 44100.0);
             check(std::fabs((double)st.phaseInc - expectIncMid) <= 2.0,
-                  "Rate~0.707Hz equals original 328^0.5 mapping");
+                  "Rate~0.707Hz equals original 200^0.5 mapping");
         }
     }
 
-    // ── 8. High-feedback runaway regression (feedback soft limiter) ───────
-    //    Without the limiter the linear loop gain exceeds 1 above ~|69%|
-    //    Feedback and the output runs away exponentially even with silence
-    //    in (the in-loop LCG dither seeds it).  With tanh() the signal must
-    //    settle into a bounded limit cycle instead.
+    // ── 8. High-feedback stability regression ─────────────────────────────
+    //    The original's peak loop gain is 0.95 * |resonator| * |LPF| < 1,
+    //    so even at +/-100% Feedback a silence input must produce only the
+    //    (tiny) filtered dither floor - no runaway, no self-oscillation.
+    //    This pins down the corrected feedback gain constant (0x48493c = 0.95).
     {
         const float feedbackCases[2] = { 100.0f, -100.0f };
         for (int c = 0; c < 2; ++c) {
@@ -304,8 +305,8 @@ int main()
                           "Feedback=%+.0f%% silence: outputs finite", feedbackCases[c]);
             check(finite, msg);
             std::snprintf(msg, sizeof(msg),
-                          "Feedback=%+.0f%% silence: bounded (no runaway)", feedbackCases[c]);
-            check(maxAbs < 20.0, msg);
+                          "Feedback=%+.0f%% silence: stable (no self-oscillation)", feedbackCases[c]);
+            check(maxAbs < 0.01, msg);
             std::printf("     fb=%+.0f%%  max |out| over 2 s = %g\n", feedbackCases[c], maxAbs);
         }
     }

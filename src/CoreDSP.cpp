@@ -15,43 +15,44 @@ static constexpr float kInvQ = std::bit_cast<float>(0x3f34fdf4u);
 static constexpr float kLpFreqHigh = 125664.0f;
 
 /** @brief Input LPF frequency multiplier for sr < 44100 (0x483f7c). */
-static constexpr double kLpFreqLowScale = 4.618;
+static constexpr double kLpFreqLowScale = 2.618;
 
 /** @brief Resonator building blocks (0x483f94 / 0x483fa0 / 0x483fac / 0x483fb0). */
-static constexpr double kResSqrt  = 1324288.0;
-static constexpr double kResFreqC = 10.283185307179586;  // 4 + 2*PI
+static constexpr double kResSqrt  = 800000.0;
+static constexpr double kResFreqC = 6.283185307179586;  // 2*PI
 static constexpr double kResDiv   = 7900.0;
 static constexpr float  kResHalf  = 0.5f;
 
 /** @brief Block-level constants (0x4843xx / 0x4844xx). */
-static constexpr double kDelayExpBase   = 164.0;               // 0x4843b8
-static constexpr double kDelayExpScale  = 0.0178125;           // 0x4843c4
-static constexpr double kRateExpBase    = 328.0;               // 0x4843d0
-static constexpr double kRateExpScale   = 0.08125;             // 0x4843dc
-static constexpr double kSyncThreshold  = 0.5;                 // 0x4843e8
-static constexpr double kSyncTempoDiv   = 384.0;               // 0x4843ec
-static constexpr double kRateOctMul     = 8.0;                 // 0x4843f0
-static constexpr double kSyncDivBase    = 4.0;                 // 0x4843f4
-static constexpr double kSyncRateDiv    = 7680.0;              // 0x484400
-static constexpr double kPow2_32        = 4294967296.0;        // 0x484404
-static constexpr double kDelayScaleNum  = 65535.0;             // 0x484408
-static constexpr double kLevelGainBase  = 47.622606821351596;  // 0x48440c
-static constexpr double kLevelGainScale = 0.12559599999999999; // 0x484418
-static constexpr double kFeedbackCenter = 0.5;                 // 0x4848fc
-static constexpr double kLfoDepthScale  = 2.05;                // 0x48492c
-static constexpr double kNoiseScale     = 1.1960464477539063e-07; // 0x484900
+static constexpr double kDelayExpScale  = 0.01;                  // 0x4843c4
+static constexpr double kRateExpScale   = 0.05;                  // 0x4843dc
+static constexpr double kSyncThreshold  = 0.5;                   // 0x4843e8
+static constexpr double kSyncTempoDiv   = 384.0;                 // 0x4843ec
+static constexpr double kRateOctMul     = 8.0;                   // 0x4843f0
+static constexpr double kSyncDivBase    = 2.0;                   // 0x4843f4
+static constexpr double kSyncRateDiv    = 7680.0;                // 0x484400
+static constexpr double kPow2_32        = 4294967296.0;          // 0x484404
+static constexpr double kDelayScaleNum  = 65535.0;               // 0x484408
+static constexpr double kLevelGainBase  = 31.622606821351592;    // 0x48440c
+static constexpr double kLevelGainScale = 0.063096;              // 0x484418
+static constexpr double kFeedbackCenter = 0.5;                   // 0x4848fc
+static constexpr double kFeedbackGain   = 0.95;                  // 0x48493c
+static constexpr double kLfoDepthScale  = 1.05;                  // 0x48492c
+static constexpr double kLfoClipThresh  = 0.45;                  // 0x484910
+static constexpr double kLfoClipFactor  = 2.2;                   // 0x48491c
+static constexpr double kNoiseScale     = 6.0e-08;               // 0x484900
 
 // ── Physical -> original-formula mappings ───────────────────────────────────
-// The original computes base^n with n = log(x/xmin)/log(xmax/xmin).  Substituting:
-//   base^n = (x/xmin) ^ (log(base)/log(xmax/xmin))
-// lets the DSP consume physical values in a single pow(), mathematically
-// identical to the original (ULP-level rounding differences only).
-//   Delay: ms  in [0.1, 10]  -> 164^n, n = ln(ms/0.1)/ln(100)
-//   Rate : Hz  in [0.05, 10] -> 328^n, n = ln(Hz/0.05)/ln(200)
-static const double kDelayPowRatio = std::log(kDelayExpBase) / std::log(100.0); // = ln164/ln100
-static const double kRatePowRatio  = std::log(kRateExpBase)  / std::log(200.0); // = ln328/ln200
-static const double kRateNormLog   = std::log(200.0);          // denominator of rateHz->n
-static constexpr double kRateHzMin  = 0.05;                    // Rate range minimum
+// The original's Delay/Rate parameters are normalised 0..1 and map as
+//   ms = 0.1 * 100^n   (0x4843b8 = 100, display scale 0x484ffc = 0.1)
+//   Hz = 0.05 * 200^n  (0x4843d0 = 200, display scale 0x485040 = 0.05)
+// - exactly the original GUI knob scales - so with physical inputs the
+// original's `scale * base^n` collapses to plain arithmetic:
+//   local0 = 0.01 * (ms / 0.1)   and   local1 = 0.05 * (Hz / 0.05)
+// (giving baseDelay = round(2 * ms * sr / 1000) and phaseInc = 2^32 * Hz / sr).
+// Sync mode still needs the normalised Rate: n = ln(Hz/0.05)/ln(200).
+static const double kRateNormLog = std::log(200.0);            // denominator of rateHz->n
+static constexpr double kRateHzMin = 0.05;                     // Rate range minimum
 
 /** @brief LCG noise parameters (original: global state at DATA 0x486008). */
 static constexpr uint32_t kLcgMult  = 0x8088405u;
@@ -90,7 +91,7 @@ void FlangerState::recalcCoefficients(double sampleRate)
     delayScale = (float)(kDelayExpScale * sampleRate / 32768.0);
 
     // ── Input low-pass: 2nd-order Butterworth via bilinear transform ──────
-    // original: freq = (sr >= 44100) ? 125664.0f : 4.618 * sr
+    // original: freq = (sr >= 44100) ? 125664.0f : 2.618 * sr
     const double freq = (sampleRate >= 44100.0)
                         ? (double)kLpFreqHigh
                         : (kLpFreqLowScale * sampleRate);
@@ -112,7 +113,7 @@ void FlangerState::recalcCoefficients(double sampleRate)
     lpA2 = (float)(-(p + 1.0 - u) / D);       // original 0x80104
 
     // ── Feedback resonator ────────────────────────────────────────────────
-    // t2 = cot(0.5 * sqrt(1324288) * (4 + 2*PI) / sr), Q = sqrt(1324288) / 7900
+    // t2 = cot(0.5 * sqrt(800000) * 2*PI / sr), Q = sqrt(800000) / 7900
     const double b  = (kResHalf * std::sqrt(kResSqrt) * kResFreqC) / sampleRate;
     const float  t2 = (float)(std::cos(b) / std::sin(b));
     const double Q  = std::sqrt(kResSqrt) / kResDiv;
@@ -155,16 +156,18 @@ void FlangerState::updateBlock(const float params[NUM_PARAMS], double sampleRate
     const float mixPct   = params[pParamMix];      // 0 .. 100 %
     const float levelDb  = params[pParamLevel];    // -24 .. +6 dB
 
-    // local0 = 0.0178125 * 164^n , n = ln(ms/0.1)/ln(100)   (original 0x4843b8/c4)
-    // local1 = 0.08125   * 328^n , n = ln(Hz/0.05)/ln(200)  (original 0x4843d0/dc)
-    const float local0 = (float)(kDelayExpScale * std::pow((double)delayMs * 10.0, kDelayPowRatio));
-    float       local1 = (float)(kRateExpScale  * std::pow((double)rateHz * 20.0, kRatePowRatio));
+    // The original: local0 = 0.01 * 100^n (n = Delay normalised, ms = 0.1*100^n)
+    //               local1 = 0.05 * 200^n (n = Rate  normalised, Hz = 0.05*200^n)
+    // With physical inputs both collapse to plain arithmetic (original
+    // 0x4843b8/c4 and 0x4843d0/dc):
+    const float local0 = (float)(kDelayExpScale * ((double)delayMs / 0.1));
+    float       local1 = (float)(kRateExpScale  * ((double)rateHz / kRateHzMin));
 
     // ── Sync mode (original: only when Sync > 0.5 AND tempo valid) ───────
     if (params[pParamSync] > (float)kSyncThreshold && tempo.valid && tempo.bpm > 0.0)
     {
         // n = ln(Hz/0.05)/ln(200), the original's normalized Rate value;
-        // the rest of the sync math (round(8n) -> 4^.. -> bucket) is unchanged.
+        // the rest of the sync math (round(8n) -> 2^.. -> bucket) is unchanged.
         const double nRate = std::log((double)rateHz / kRateHzMin) / kRateNormLog;
 
         // idx = round(384 / tempo), stored in a 16-bit field in the original
@@ -197,7 +200,7 @@ void FlangerState::updateBlock(const float params[NUM_PARAMS], double sampleRate
     delayLen = (float)baseDelay * (depthPct * 0.01f);
 
     // Wet/dry gains (original 0x8015c / 0x80160):
-    //   K = 47.622606821351596^n * 0.12559599999999999, n = (dB + 24) / 30
+    //   K = 31.622606821351592^n * 0.063096, n = (dB + 24) / 30
     //   wet = K * Mix(norm), dry = K * (1 - Mix(norm))
     const double levelGain = std::pow(kLevelGainBase, ((double)levelDb + 24.0) / 30.0);
     const double mix       = (double)mixPct * 0.01;
@@ -250,12 +253,22 @@ void FlangerState::processSample(float inL, float inR, float& outL, float& outR)
 
     // ── 3. LFO (original 0x48458e block) ──────────────────────────────────
     //    lfo0 = |(int32)(phase - 2^31) / 2^31| - 0.5   (triangle, +-0.5)
-    //    NOTE: the original's 0.7 soft-clip branch is dead code (|lfo0| <= 0.5
-    //    always), so it is omitted here - behaviour is identical.
-    const int32_t ph0  = (int32_t)(phase - 0x80000000u);
-    const float   lfo0 = std::fabs((float)ph0 / 2147483648.0f) - (float)kFeedbackCenter;
+    //    Tip soft-clip (original 0x4845d5 block: threshold 0.45, factor 2.2):
+    //    it keeps |1.05 * lfo0| < 0.5, so the tap position always stays
+    //    strictly inside [0, delayLen] (the clip is what makes the original's
+    //    unsigned tap-fraction conversion safe).
+    const int32_t ph0 = (int32_t)(phase - 0x80000000u);
+    float lfo0 = (float)(std::fabs((double)ph0 / 2147483648.0) - kFeedbackCenter);
     phase = phase + (uint32_t)phaseInc;
-    const float lfo = (float)(kLfoDepthScale * (double)lfo0);   // 2.05 * lfo0
+    {
+        const double a = std::fabs((double)lfo0);
+        if (a > kLfoClipThresh)
+        {
+            const double f = kLfoClipFactor * (a - kLfoClipThresh) / a;
+            lfo0 = (float)((double)lfo0 * (1.0 - f * f));   // store 0x80174
+        }
+    }
+    const float lfo = (float)(kLfoDepthScale * (double)lfo0);   // 1.05 * lfo0
 
     // ── 4. Tap reads ──────────────────────────────────────────────────────
     //    Left tap:  pos = (lfo + 0.5) * delayLen
@@ -273,7 +286,7 @@ void FlangerState::processSample(float inL, float inR, float& outL, float& outR)
     // ── 6. Feedback resonator, once per sample (original 0x4847ca) ────────
     //    y[n] = tap - b1*y[n-1] - b2*y[n-2]
     //    fb   = c0*y[n] + 0*y[n-1] + (-c0)*y[n-2]
-    //    then scaled by 1.45 * 2 * (Feedback - 0.5)
+    //    then scaled by 0.95 * 2 * (Feedback - 0.5)
     const float yL = (tapL - rB1 * y1L) - rB2 * y2L;
     const float fbRawL = (rC0 * yL) + (y2L * (-rC0));
     y2L = y1L; y1L = yL;
@@ -282,21 +295,13 @@ void FlangerState::processSample(float inL, float inR, float& outL, float& outR)
     const float fbRawR = (rC0 * yR) + (y2R * (-rC0));
     y2R = y1R; y1R = yR;
 
-    // Feedback gain (original 0x4848a6): 1.45 * (2 * ((Feedback_norm - 0.5) * fb))
-    //
-    // ── RE-03 FIX: feedback soft limiter ─────────────────
-    // The original has NO limiter anywhere in the loop. Its feedback
-    // resonator has a unity gain peak (~1.0 @ 1.9 kHz) and the injection
-    // gain reaches 1.45 at +/-100% Feedback, so the closed loop gain
-    // exceeds 1 above ~|69%| Fdeedback and the original runs away
-    // exponentially (seeded by its own in-loop LCG dither; the LFO-swept
-    // delay glides the howl through the 1.5-3 kHz band - the "wah-wah"
-    // scream). tanh() has unity slope at 0, so small-signal behaviour is
-    // unchanged; it only bounds large excursions, converting the runaway
-    // into a sustained, finite-amplitude limit cycle.
+    // Feedback gain (original 0x4848a6): 0.95 * (2 * ((Feedback_norm - 0.5) * fb))
+    // Peak loop gain = 0.95 * |resonator|(~1.0) * |LPF|(~1.0) < 1, so the loop
+    // is always stable - matching the original: silence in, silence out even
+    // at +/-100% Feedback (verified against the original plugin).
     const double fbScaled = ((double)feedbackNorm - kFeedbackCenter) * (double)fbRawL;
-    fbL = (float)std::tanhf(1.45 * (2.0 * fbScaled));
+    fbL = (float)(kFeedbackGain * (2.0 * fbScaled));
     const double fbScaledR = ((double)feedbackNorm - kFeedbackCenter) * (double)fbRawR;
-    fbR = (float)std::tanhf(1.45 * (2.0 * fbScaledR));
+    fbR = (float)(kFeedbackGain * (2.0 * fbScaledR));
 }
 

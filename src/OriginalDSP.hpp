@@ -16,15 +16,13 @@
  *  - processSample():      per-sample processing with the 2x oversampled
  *                          input filter loop (original 0x484428).
  *
- * Known intentional deviations (approved):
- *  1. The tap interpolation fraction uses a SIGNED truncation of the tap
- *     position. The original zero-extends the stored WORD, producing
- *     ~65536x spikes when the position goes negative.
- *  2. A tanh() soft limiter bounds the feedback signal. The original has no
- *     limiter at all; its loop gain exceeds 1 above ~|69%| Feedback
- *     (unity-peak resonator x 1.45 injection gain) and runs away to float
- *     overflow. tanh has unity slope at 0, so small-signal behaviour is
- *     unchanged - only the runaway region differs.
+ * Known intentional deviation (approved):
+ *  The tap interpolation fraction uses a SIGNED truncation of the tap
+ *  position. The original zero-extends the stored WORD. With the original's
+ *  constants the LFO tip soft-clip keeps the position strictly >= 0, so the
+ *  two conversions are identical for every reachable state - the signed form
+ *  is kept as a safety net (it would only differ if the position ever went
+ *  negative, which the original's own bug would turn into ~65536x spikes).
  * Everything else should be pixel-identical (up to x87-vs-SSE ULP noise).
  */
 
