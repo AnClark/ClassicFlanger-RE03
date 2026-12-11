@@ -182,29 +182,29 @@ void ClassicFlangerUI::onImGuiDisplay()
             ImGui::SameLine(0.0f, SCALE(12.0f));
 
             // Original panel order: SYNC, RATE, SPREAD, DEPTH, FEEDBACK
-            if (_BeginSection("MODULATION", SCALE(78.0f * 5 - 2.0f)))
+            if (_BeginSection("MODULATION", SCALE(78.0f * 5 - 4.0f)))
             {
-                ImGui::Dummy(ImVec2(SCALE(2.0f), 0.0f));
+                ImGui::Dummy(ImVec2(SCALE(1.0f), 0.0f));
                 ImGui::SameLine();
 
                 _addKnob(pParamRate, " RATE (Hz)", kRateMarks, IM_ARRAYSIZE(kRateMarks), true, false, 0.0f, "%.2f");
 
-                ImGui::SameLine(0.0f, SCALE(18.0f));
+                ImGui::SameLine(0.0f, SCALE(16.0f));
                 _addBinaryStateSwitch(pParamSync, "      SYNC", "OFF", "HOST", SCALE(10.0f), SCALE(8.0f));
 
-                ImGui::SameLine(0.0f, SCALE(22.0f));
+                ImGui::SameLine(0.0f, SCALE(22.0f + 4.0f));
                 _addKnob(pParamDepth, " DEPTH (%)", kDepthMarks, IM_ARRAYSIZE(kDepthMarks), false, false, 0.0f, "%.0f");
 
-                ImGui::SameLine(0.0f, SCALE(18.0f));
+                ImGui::SameLine(0.0f, SCALE(16.0f + 2.0f));
                 _addBinaryStateSwitch(pParamSpread, "   SPREAD", "OFF", "ON", SCALE(10.0f), SCALE(8.0f));
 
-                ImGui::SameLine(0.0f, SCALE(28.0f));
+                ImGui::SameLine(0.0f, SCALE(28.0f + 2.0f));
                 _addKnob(pParamFeedback, " FEEDBACK (%)", kFeedbackMarks, IM_ARRAYSIZE(kFeedbackMarks), false, false, 0.0f, "%.0f");
 
                 _EndSection();
             }
 
-            ImGui::SameLine(0.0f, SCALE(16.0f));
+            ImGui::SameLine(0.0f, SCALE(12.0f));
 
             if (_BeginSection("OUTPUT", SCALE(76.0f * 2)))
             {
