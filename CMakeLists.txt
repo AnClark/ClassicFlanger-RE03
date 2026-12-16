@@ -1,7 +1,7 @@
 cmake_minimum_required (VERSION 3.20)
 
 project (ClassicFlanger_RE03
-    VERSION 0.1.0
+    VERSION 1.0.0
     DESCRIPTION "Classic Flanger RE-03 audio plugin"
     LANGUAGES C CXX
 )
